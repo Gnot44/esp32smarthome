@@ -1,11 +1,11 @@
 #include <WiFi.h>
 #include <ESPAsyncWebServer.h>
 #include <DHT.h>
-#include "env.h"   // ต้องมีไฟล์ env.h กำหนด WIFI_SSID, WIFI_PASSWORD, AUTH_USER, AUTH_PASS
+#include "env.h" // มี WIFI_SSID, WIFI_PASSWORD
 
 // ==================== LED ====================
 #define LED_PIN 2
-bool ledState = false;  // true = ON, false = OFF
+bool ledState = false;
 
 // ==================== DHT22 ====================
 #define DHTPIN 4
@@ -17,13 +17,12 @@ String humidity = "--";
 // ==================== Web Server ====================
 AsyncWebServer server(80);
 
-// ==================== Setup ====================
 void setup() {
   Serial.begin(115200);
-  
+
   // LED
   pinMode(LED_PIN, OUTPUT);
-  digitalWrite(LED_PIN, HIGH); // Active LOW, เริ่ม OFF
+  digitalWrite(LED_PIN, LOW);
 
   // DHT
   dht.begin();
@@ -37,58 +36,51 @@ void setup() {
   }
   Serial.println("\nWiFi connected: " + WiFi.localIP().toString());
 
-  // ==================== Web Server ====================
+  // Web Server
   server.on("/", HTTP_GET, [](AsyncWebServerRequest *request){
-    if(!request->authenticate(AUTH_USER, AUTH_PASS)){
-      return request->requestAuthentication();
-    }
-
-    // อ่านค่า DHT
-    float t = dht.readTemperature();
-    float h = dht.readHumidity();
-    if (isnan(t) || isnan(h)) {
-      temperature = "--";
-      humidity = "--";
-    } else {
-      temperature = String(t);
-      humidity = String(h);
-    }
-
-    // สร้าง HTML หน้าเว็บ
-    String html = "<!DOCTYPE html><html><head><meta charset='UTF-8'><title>ESP32 Web Server</title></head><body>";
-    html += "<h1>ESP32 Web Server</h1>";
-    html += "<p>LED is " + String(ledState ? "ON" : "OFF") + "</p>";
-    html += "<p>Temperature: " + temperature + " °C</p>";
-    html += "<p>Humidity: " + humidity + " %</p>";
-    html += "<a href='/on'><button>Turn ON</button></a> ";
+    String ledColor = ledState ? "green" : "red";
+    String html = "<!DOCTYPE html><html><head><title>ESP32 Smart Home</title>";
+    html += "<meta http-equiv='refresh' content='2'>";
+    html += "<style>";
+    html += "body{font-family:Arial;text-align:center;padding:20px;}";
+    html += ".led{width:50px;height:50px;border-radius:50%;margin:auto;background:" + ledColor + ";}";
+    html += "button{padding:10px 20px;font-size:18px;margin:5px;}";
+    html += "</style></head><body>";
+    html += "<h2>ESP32 Smart Home Dashboard</h2>";
+    html += "<div class='led'></div>";
+    html += "<p>LED is " + String(ledState?"ON":"OFF") + "</p>";
+    html += "<a href='/on'><button>Turn ON</button></a>";
     html += "<a href='/off'><button>Turn OFF</button></a>";
+    html += "<p>Temperature: " + temperature + " &#8451;</p>";
+    html += "<p>Humidity: " + humidity + " %</p>";
     html += "</body></html>";
-
-    request->send(200, "text/html", html);
+    request->send(200,"text/html",html);
   });
 
   server.on("/on", HTTP_GET, [](AsyncWebServerRequest *request){
-    if(!request->authenticate(AUTH_USER, AUTH_PASS)){
-      return request->requestAuthentication();
-    }
-    digitalWrite(LED_PIN, LOW); // Active LOW
+    digitalWrite(LED_PIN,HIGH);
     ledState = true;
     request->redirect("/");
   });
 
   server.on("/off", HTTP_GET, [](AsyncWebServerRequest *request){
-    if(!request->authenticate(AUTH_USER, AUTH_PASS)){
-      return request->requestAuthentication();
-    }
-    digitalWrite(LED_PIN, HIGH); // Active LOW
+    digitalWrite(LED_PIN,LOW);
     ledState = false;
     request->redirect("/");
   });
 
   server.begin();
-  Serial.println("Web server started with Basic Auth");
+  Serial.println("Web server started");
 }
 
 void loop() {
-  // ไม่ต้องทำอะไรใน loop สำหรับ AsyncWebServer
+  // อ่าน DHT ทุก 2 วินาที
+  static unsigned long lastRead = 0;
+  if(millis() - lastRead > 2000){
+    lastRead = millis();
+    float t = dht.readTemperature();
+    float h = dht.readHumidity();
+    if(!isnan(t)) temperature = String(t,1);
+    if(!isnan(h)) humidity = String(h,1);
+  }
 }
